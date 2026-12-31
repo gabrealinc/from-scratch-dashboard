@@ -37,6 +37,7 @@ export async function convertToUsd(snapshot:Snapshot,resolve=referenceRate):Prom
     }
     payments.push({...payment,payoutFx:fx,payoutUsd:cents(payment.payoutAmount*fx.rate)});
   }
+  const paid=payments.filter(p=>p.paymentStatus.toLowerCase()==="paid");
   const sum=(field:"retailUsd"|"royaltyUsd"|"manufacturingUsd")=>cents(sales.reduce((n,r)=>n+r[field],0));
-  return {...snapshot,usdConverted:true,sales,payments,payouts:{count:payments.length,totalUsd:cents(payments.reduce((n,r)=>n+r.payoutUsd,0)),latestPaymentDate:payments.map(r=>r.paymentDate).sort().at(-1)??""},totals:{copies:snapshot.totals.copies,gross:sum("retailUsd"),royalties:sum("royaltyUsd"),manufacturing:sum("manufacturingUsd"),fees:cents(sum("retailUsd")-sum("royaltyUsd"))}};
+  return {...snapshot,usdConverted:true,sales,payments,payouts:{count:paid.length,totalUsd:cents(paid.reduce((n,r)=>n+r.payoutUsd,0)),latestPaymentDate:paid.map(r=>r.paymentDate).sort().at(-1)??""},totals:{copies:snapshot.totals.copies,gross:sum("retailUsd"),royalties:sum("royaltyUsd"),manufacturing:sum("manufacturingUsd"),fees:cents(sum("retailUsd")-sum("royaltyUsd"))}};
 }

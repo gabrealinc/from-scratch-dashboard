@@ -6,7 +6,7 @@ const FS = {
   master: '1y0I6R_wP0d8p6diFDZbJcAuJicLt5BziOwJOpi4Ub08',
   hub: '1FUiJeq0pAG0eFUfa9lJ93xmrFc0EEy1o',
   endpoint: 'https://from-scratch-dashboard.vercel.app/api/sync/kdp',
-  tabs: ['eBook Royalty', 'Paperback Royalty', 'Hardcover Royalty']
+  tabs: ['eBook Royalty', 'Paperback Royalty', 'Hardcover Royalty', 'report.csv']
 };
 function setupFromScratchSync() {
   if (!PropertiesService.getScriptProperties().getProperty('SYNC_SECRET')) {
@@ -26,20 +26,30 @@ function syncFromScratchReports() {
     const paymentSources = fsFolderSources(FS.paymentsFolder);
     sources.sort((a,b) => a.id.localeCompare(b.id));
     if (!sources.length) throw new Error('Exports is empty. Previous dashboard data was preserved.');
-    const signature = JSON.stringify({sales:sources.map(s => [s.id,s.modifiedTime]),payments:paymentSources.map(s => [s.id,s.modifiedTime])});
+    const confirmations = fsConfirmations();
+    const signature = JSON.stringify({confirmations:confirmations,sales:sources.map(s => [s.id,s.modifiedTime]),payments:paymentSources.map(s => [s.id,s.modifiedTime])});
     const priorSignature = properties.getProperty('LAST_SUCCESSFUL_SOURCE_SIGNATURE');
     const prior = priorSignature ? JSON.parse(priorSignature) : null;
     const priorSales = Array.isArray(prior) ? prior : prior && prior.sales;
     const priorPayments = prior && !Array.isArray(prior) ? prior.payments : [];
-    if (priorSales && priorSales.some(pair => !sources.some(s => s.id === pair[0]))) {
-      throw new Error('A previously imported export was removed from the archive. Restore it or review the change before rebuilding the master.');
-    }
+    const removedSales = priorSales && priorSales.some(pair => !sources.some(s => s.id === pair[0]));
     if (priorPayments && priorPayments.some(pair => !paymentSources.some(s => s.id === pair[0]))) throw new Error('A previously imported payment report was removed from the archive. Restore it or review the change before rebuilding the master.');
     if (signature === properties.getProperty('LAST_SUCCESSFUL_SOURCE_SIGNATURE')) return;
     const reports = sources.map(source => fsReadReport(source, FS.tabs, properties));
     const paymentReports = paymentSources.map(source => fsReadReport(source, ['Payments'], properties));
-    const prepared = fsCall({phase:'prepare',reports:reports,paymentReports:paymentReports});
+    const prepared = fsCall({phase:'prepare',reports:reports,paymentReports:paymentReports,confirmations:confirmations});
     const master = SpreadsheetApp.openById(FS.master);
+    if (removedSales) {
+      const previous = master.getSheetByName('Sales Master');
+      if (!previous || !prepared.plan['Sales Master']) throw new Error('Removed archive source cannot be verified.');
+      const tz=master.getSpreadsheetTimeZone();
+      const normalize=value=>value instanceof Date?Utilities.formatDate(value,tz,'yyyy-MM-dd'):String(value);
+      const identity=row=>JSON.stringify([0,1,4,5,6,7,8,15].map(i=>normalize(row[i])));
+      const nextKeys = new Set(prepared.plan['Sales Master'].slice(1).map(identity));
+      if (previous.getDataRange().getValues().slice(1).filter(row=>row[0]).some(row=>!nextKeys.has(identity(row)))) {
+        throw new Error('Removed source contains sales missing from the current archive; restore it before rebuilding.');
+      }
+    }
     // Write only generated tabs. Original KDP tabs and raw files are untouched.
     Object.keys(prepared.plan).forEach(name => {
       const rows = prepared.plan[name];
@@ -59,7 +69,7 @@ function syncFromScratchReports() {
       const actual = master.getSheetByName(name).getRange(1,1,rows.length,rows[0].length).getValues();
       if (!fsValuesEqual(actual, rows, master.getSpreadsheetTimeZone())) throw new Error('Readback mismatch in ' + name + '. Dashboard was not updated.');
     });
-    fsCall({phase:'commit',reports:reports,paymentReports:paymentReports,sheetVerified:true});
+    fsCall({phase:'commit',reports:reports,paymentReports:paymentReports,confirmations:confirmations,sheetVerified:true});
     const log = master.getSheetByName('Import Log');
     log.getRange(2,5,reports.length,1).setValues(reports.map(() => ['Synced']));
     const paymentLog = master.getSheetByName('Payments Import Log');
@@ -124,4 +134,16 @@ function fsCall(body) {
   const result = JSON.parse(response.getContentText());
   if (response.getResponseCode() !== 200) throw new Error(result.error || 'Dashboard sync failed.');
   return result;
+}
+
+function fsConfirmations() {
+  const ledgerId=PropertiesService.getScriptProperties().getProperty('PAYOUT_LEDGER_ID');
+  if (!ledgerId) throw new Error('Configure PAYOUT_LEDGER_ID in Script properties.');
+  const ledger = SpreadsheetApp.openById(ledgerId);
+  const tab = ledger.getSheetByName('Payouts');
+  const tz = ledger.getSpreadsheetTimeZone();
+  const date = value => value instanceof Date ? Utilities.formatDate(value,tz,'yyyy-MM-dd') : String(value);
+  return tab.getDataRange().getValues().slice(1)
+    .filter(row => row[0] === 'Amazon' && row[4] === true)
+    .map(row => ({paymentDate:date(row[1]),amount:Number(row[2]),sendDate:date(row[5])}));
 }

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "crypto";
 import { put } from "@vercel/blob";
-import { buildSnapshot, sheetPlan, type RawPaymentReport, type RawReport } from "@/lib/reporting";
+import { buildSnapshot, sheetPlan, type RawPaymentReport, type RawReport, type PayoutConfirmation } from "@/lib/reporting";
 import { convertToUsd } from "@/lib/fx";
 export const maxDuration = 60;
 export async function POST(request: Request) {
@@ -13,8 +13,8 @@ export async function POST(request: Request) {
   const text = await request.text();
   if (text.length > 3500000) return Response.json({error:"Report payload too large; import was not changed."},{status:413});
   try {
-    const body = JSON.parse(text) as {phase:"prepare"|"commit";reports:RawReport[];paymentReports?:RawPaymentReport[];sheetVerified?:boolean};
-    const snapshot=await convertToUsd(buildSnapshot(body.reports,body.paymentReports??[]));
+    const body = JSON.parse(text) as {phase:"prepare"|"commit";reports:RawReport[];paymentReports?:RawPaymentReport[];confirmations?:PayoutConfirmation[];sheetVerified?:boolean};
+    const snapshot=await convertToUsd(buildSnapshot(body.reports,body.paymentReports??[],body.confirmations??[]));
     const plan=sheetPlan(snapshot);
     if (body.phase === "prepare") return Response.json({snapshot,plan},{headers:{"Cache-Control":"no-store"}});
     if (body.phase !== "commit" || body.sheetVerified !== true) return Response.json({error:"Verified master sheet write required."},{status:400});

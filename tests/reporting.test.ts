@@ -53,3 +53,20 @@ test("header-only payment exports produce zero payouts without inventing records
   assert.deepEqual(result.payouts,{count:0,totalUsd:0,latestPaymentDate:""});
   assert.equal(sheetPlan(result)["Payments Master"].length,1);
 });
+test("KDP component detail rows are not payments and confirmed transfers match only paid deposits",()=>{
+  const r=paymentReport("paid",100);
+  r.tables.Payments[1][11]="";
+  r.tables.Payments.push(["","","","","2026-07","","","USD",105,5,100,"Paperback Sales"]);
+  const result=buildSnapshot([report("sales")],[r],[{paymentDate:"2026-09-18",amount:100,sendDate:"2026-09-19"}]);
+  assert.equal(result.payouts?.totalUsd,100);
+  assert.equal(result.payments?.length,1);
+  assert.equal(result.confirmations?.length,1);
+  assert.throws(()=>buildSnapshot([report("sales")],[r],[{paymentDate:"2026-09-18",amount:99,sendDate:"2026-09-19"}]),/does not match/);
+});
+test("IngramSpark count is separate from Amazon retail and royalties",()=>{
+  const ingram={id:"ingram",name:"IngramSpark Sales Report Dec 2026",modifiedTime:"2026-12-29T12:00:00Z",tables:{"report.csv":[["Title","ISBN","Format","Country","Units Sold"],["From Scratch test","123","Paperback","United States",2]]}};
+  const result=buildSnapshot([report("amazon"),ingram]);
+  assert.equal(result.totals.copies,2);
+  assert.equal(result.totals.gross,40);
+  assert.deepEqual(result.ingramMonthly,[{month:"2026-12",copies:2}]);
+});
