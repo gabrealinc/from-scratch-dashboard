@@ -70,3 +70,7 @@ test("IngramSpark count is separate from Amazon retail and royalties",()=>{
   assert.equal(result.totals.gross,40);
   assert.deepEqual(result.ingramMonthly,[{month:"2026-12",copies:2}]);
 });
+test("IngramSpark retailer details are preserved only when explicitly supplied",()=>{
+  const ingram={id:"ingram",name:"IngramSpark Sales Report Dec 2026",modifiedTime:"2026-12-29T12:00:00Z",tables:{"report.csv":[["Title","Units Sold","Retailer"],["From Scratch test",2,"Barnes & Noble"],["From Scratch test",1,""]]}};
+  assert.deepEqual(buildSnapshot([report("amazon"),ingram]).ingramMonthly,[{month:"2026-12",copies:3,retailers:[{name:"Barnes & Noble",copies:2},{name:"Retailer not reported",copies:1}]}]);
+});

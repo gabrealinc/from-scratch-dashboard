@@ -18,7 +18,7 @@ export type Payment = {
   payoutFx?: {date:string; rate:number; source:string}; payoutUsd?: number;
 };
 export type PayoutConfirmation = { paymentDate:string; amount:number; sendDate:string };
-export type IngramMonth = { month:string; copies:number };
+export type IngramMonth = { month:string; copies:number; retailers?: {name:string; copies:number}[] };
 export type Snapshot = { version: 1; syncedAt: string; latestDate: string; sales: Sale[];
   usdConverted?: boolean;
   ingramMonthly?: IngramMonth[];
@@ -50,15 +50,18 @@ export function buildSnapshot(reports: RawReport[], paymentReports: RawPaymentRe
       const headers = table[0].map(String);
       const title = headers.indexOf("Title"), unit = headers.indexOf("Units Sold");
       if (title < 0 || unit < 0) throw new Error("Invalid IngramSpark units report.");
+      const retailer = headers.findIndex(h => /^(retailer|retailer name)$/i.test(h.trim()));
+      const retailerCounts = new Map<string,number>();
       let copies = 0;
       for (const row of table.slice(1)) {
         if (!String(row[title] ?? "").startsWith("From Scratch")) continue;
         const n=Number(row[unit]);
         if (row[unit] === "" || !Number.isInteger(n) || n < 0) throw new Error("Invalid IngramSpark units.");
         copies+=n;
+        if (retailer >= 0) { const name=String(row[retailer]??"").trim()||"Retailer not reported"; retailerCounts.set(name,(retailerCounts.get(name)??0)+n); }
       }
       const month=match[2]+"-"+String(monthIndex+1).padStart(2,"0");
-      ingram.set(month,{month,copies});
+      ingram.set(month,{month,copies,...(retailer>=0?{retailers:[...retailerCounts].map(([name,copies])=>({name,copies}))}:{})});
       continue;
     }
     const grouped = new Map<string, Sale>();
