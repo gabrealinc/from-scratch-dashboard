@@ -15,6 +15,7 @@ function Title({kicker,title,aside}:{kicker:string;title:string;aside?:React.Rea
 export default function Dashboard({snapshot}:{snapshot:Snapshot|null}) {
   const [menu,setMenu]=useState(false);
   const [series,setSeries]=useState<"copies"|"cumulative">("cumulative");
+  const [overviewChannel,setOverviewChannel]=useState<Channel>("all");
   const [salesChannel,setSalesChannel]=useState<Channel>("all");
   const [payoutChannel,setPayoutChannel]=useState<Channel>("all");
   const router=useRouter();
@@ -54,16 +55,17 @@ export default function Dashboard({snapshot}:{snapshot:Snapshot|null}) {
       <header className="topbar"><button className="icon-button menu" onClick={()=>setMenu(true)} aria-label="Open menu"><Menu/></button><div><p>SALES DASHBOARD</p><h1>Good morning, Gabby + Ryan.</h1></div><div className="top-actions"><button className="range" onClick={()=>router.refresh()}><RefreshCw size={15}/> Refresh view</button><button className="export" onClick={exportData} disabled={!snapshot}><Download size={15}/> Export</button></div></header>
       <div className="content">
         <section id="overview" className="hero-section"><div className="hero-copy"><p className="eyebrow">Overview · all reported channels</p><h2>From Scratch</h2><p>{snapshot?`Reporting through ${snapshot.latestDate}. Synced ${new Date(snapshot.syncedAt).toLocaleString("en-US",{timeZone:"America/Los_Angeles"})} PT.`:"Your first successful import will appear here."}</p></div></section>
+        <div className="chart-controls" style={{marginBottom:12}}>{channelFilter(overviewChannel,setOverviewChannel,"Overview platform")}</div>
         <section className="metric-grid">
-          <Metric label="Reported copies sold" value={totals?(totals.copies+(ingramCopies??0)).toLocaleString("en-US"):"Not available"} detail={totals?`Amazon ${totals.copies} · IngramSpark ${ingramCopies??"not reported"}`:"Net processed units"} accent/>
-          <Metric label="Amazon gross sales · retail estimate" value={fmt(totals?.gross)} detail="All marketplaces · converted to USD"/>
-          <Metric label="Amazon printing + fees" value={fmt(totals?.fees)} detail="Retail estimate less KDP royalty; includes Amazon share"/>
-          <Metric label="KDP net proceeds" value={fmt(totals?.royalties)} detail="Sales royalties · USD equivalent; Kindle+ payment adjustments tracked separately" accent/>
-          <Metric label="Gabby · 50%" value={fmt(totals?totals.royalties/2:undefined)} detail="50% of reported KDP royalties"/>
-          <Metric label="Ryan · 50%" value={fmt(totals?totals.royalties/2:undefined)} detail="Sales royalty share · exact split retained before rounding"/>
+          <Metric label="Reported copies sold" value={snapshot?(overviewChannel==="ingram"?ingramCopies?.toLocaleString("en-US")??"Not reported":overviewChannel==="amazon"?totals?.copies.toLocaleString("en-US")??"Not reported":allCopies.toLocaleString("en-US")):"Not available"} detail={overviewChannel==="all"?`Amazon ${totals?.copies??"not reported"} · IngramSpark ${ingramCopies??"not reported"}`:overviewChannel==="amazon"?"Amazon KDP":"IngramSpark distribution"} accent/>
+          <Metric label="Reported gross sales" value={fmt(overviewChannel==="ingram"?undefined:totals?.gross)} detail={overviewChannel==="ingram"?"Gross sales not reported":"Retail sales estimate · USD equivalent"}/>
+          <Metric label="Printing + platform fees" value={fmt(overviewChannel==="ingram"?undefined:totals?.fees)} detail={overviewChannel==="ingram"?"Costs not reported":"Retail estimate less royalties"}/>
+          <Metric label="Reported net royalties" value={fmt(overviewChannel==="ingram"?undefined:totals?.royalties)} detail={overviewChannel==="ingram"?"Royalties not reported":"Earned proceeds · USD equivalent"} accent/>
+          <Metric label="Gabby · 50%" value={fmt(overviewChannel==="ingram"||!totals?undefined:totals.royalties/2)} detail="50% of reported net royalties"/>
+          <Metric label="Ryan · 50%" value={fmt(overviewChannel==="ingram"||!totals?undefined:totals.royalties/2)} detail="50% of reported net royalties"/>
         </section>
-        {snapshot?.ingramMonthly?.length ? <p className="tax-note">IngramSpark: {snapshot.ingramMonthly.map(r=>`${r.month}: ${r.copies} copies`).join(" · ")}. Gross sales and royalties were not included in the export; financial totals below remain Amazon-only.</p> : null}
-        <p className="tax-note">KDP prices are used as reported. No additional sales-tax deduction. Royalties are already net of Amazon costs, which are not deducted twice. International amounts are converted to USD using dated reference rates. Original amounts and currencies are preserved in the running report. USD equivalents are estimates, not confirmed bank payouts.</p>
+        {overviewChannel!=="amazon" && <p className="tax-note">{overviewChannel==="all"?"Financial totals cover all available dollar amounts; currently only Amazon provides them. ":""}IngramSpark has reported {ingramCopies===undefined?"no unit totals yet":`${ingramCopies} copies`}, but no gross sales, costs or royalties. Missing financial amounts are not treated as zero.</p>}
+        {overviewChannel!=="ingram" && <p className="tax-note">Retail prices exclude reported sales tax. Royalties are already net of platform costs, which are not deducted twice. International amounts are converted to USD using dated reference rates. USD equivalents are estimates, not confirmed bank payouts.</p>}
         <section id="sales" className="panel sales-panel">
           <Title kicker="Sales velocity" title="Book sales by channel"/>
           <div className="chart-controls">{channelFilter(salesChannel,setSalesChannel,"Sales channel")}<div className="segmented" role="group" aria-label="Sales chart view"><button aria-pressed={series==="copies"} className={series==="copies"?"selected":""} onClick={()=>setSeries("copies")}>{salesChannel==="amazon"?"Daily":"Monthly"}</button><button aria-pressed={series==="cumulative"} className={series==="cumulative"?"selected":""} onClick={()=>setSeries("cumulative")}>Cumulative</button></div></div>
