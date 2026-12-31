@@ -44,7 +44,7 @@ function syncFromScratchReports() {
       if (!previous || !prepared.plan['Sales Master']) throw new Error('Removed archive source cannot be verified.');
       const tz=master.getSpreadsheetTimeZone();
       const normalize=value=>value instanceof Date?Utilities.formatDate(value,tz,'yyyy-MM-dd'):String(value);
-      const identity=row=>JSON.stringify([0,1,4,5,6,7,8,15].map(i=>normalize(row[i])));
+      const identity=row=>JSON.stringify([0,1,4,5,6,7,8,15].map(i=>i===7 && typeof row[i]==='number' ? String(Math.round(row[i]*10000)/100)+'%' : normalize(row[i])));
       const nextKeys = new Set(prepared.plan['Sales Master'].slice(1).map(identity));
       if (previous.getDataRange().getValues().slice(1).filter(row=>row[0]).some(row=>!nextKeys.has(identity(row)))) {
         throw new Error('Removed source contains sales missing from the current archive; restore it before rebuilding.');
@@ -115,6 +115,7 @@ function fsReadReport(source, tabs, properties) {
 }
 function fsValuesEqual(actual, expected, timeZone) {
   const normalize = (value, planned) => {
+    if (value instanceof Date && typeof planned === 'string' && /^\d{4}-\d{2}$/.test(planned)) return Utilities.formatDate(value, timeZone, 'yyyy-MM');
     if (value instanceof Date && typeof planned === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(planned)) {
       return Utilities.formatDate(value, timeZone, 'yyyy-MM-dd');
     }
